@@ -130,6 +130,9 @@ Item {
   // ------------------------------------------------------------- public IP
 
   property string publicIp: ""
+  // Two-letter code of the exit address's country, or "" when unknown — the
+  // panel draws it as a flag beside the address.
+  property string publicCountry: ""
   property bool ipFetching: false
   property bool ipFailed: false
 
@@ -148,7 +151,7 @@ Item {
   Component.onCompleted: ipSettle.restart()
 
   function refreshPublicIp() {
-    if (ipProcess.running) return
+    if (ipProcess.running || ipFallback.running) return
     ipFetching = true
     ipFailed = false
     ipProcess.running = true
@@ -168,16 +171,40 @@ Item {
   // VPN is run against — could hand back any address they liked and have the
   // panel present it as proof the tunnel works. `--fail` keeps an error body
   // out of the answer; the parser rejects anything that is not an address.
+  //
+  // ipinfo.io answers with the address and its country in one request, so the
+  // flag costs no extra round trip. It is rate-limited without a token, so a
+  // failure falls back to checkip.amazonaws.com, which knows the address only:
+  // the flag goes, the address stays.
   Process {
     id: ipProcess
     running: false
-    command: ["curl", "--silent", "--fail", "--max-time", "6", "https://checkip.amazonaws.com"]
+    command: ["curl", "--silent", "--fail", "--max-time", "6", "--max-filesize", "8192", "https://ipinfo.io/json"]
     stdout: StdioCollector { id: ipStdout; waitForEnd: true }
     onExited: function(exitCode) {
+      var info = Shared.parseIpInfo(String(ipStdout.text || ""))
+      if (exitCode === 0 && info.ip !== "") {
+        root.ipFetching = false
+        root.publicIp = info.ip
+        root.publicCountry = info.country
+        root.ipFailed = false
+      } else {
+        ipFallback.running = true
+      }
+    }
+  }
+
+  Process {
+    id: ipFallback
+    running: false
+    command: ["curl", "--silent", "--fail", "--max-time", "6", "https://checkip.amazonaws.com"]
+    stdout: StdioCollector { id: ipFallbackStdout; waitForEnd: true }
+    onExited: function(exitCode) {
       root.ipFetching = false
-      var address = Shared.parsePublicIp(String(ipStdout.text || ""))
+      var address = Shared.parsePublicIp(String(ipFallbackStdout.text || ""))
       if (exitCode === 0 && address !== "") {
         root.publicIp = address
+        root.publicCountry = ""
         root.ipFailed = false
       } else {
         root.ipFailed = true

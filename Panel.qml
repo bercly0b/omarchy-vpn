@@ -445,7 +445,10 @@ Panel {
     function toggle(): void { root.toggle() }
     function refresh(): string { vpn.refreshAll(true); vpn.refreshPublicIp(); return "ok" }
     function status(): string { return vpn.barSummary }
-    function ip(): string { return vpn.publicIp !== "" ? vpn.publicIp : "unknown" }
+    function ip(): string {
+      if (vpn.publicIp === "") return "unknown"
+      return vpn.publicCountry !== "" ? vpn.publicIp + " " + vpn.publicCountry : vpn.publicIp
+    }
     // The command that clears the setup hint, run in a terminal as a click on
     // the hint would. Answers "none" when nothing needs setting up, and "no bar"
     // when this instance has no bar to open a terminal from.
@@ -597,7 +600,18 @@ Panel {
                   font.pixelSize: Style.font.bodySmall
                 }
 
+                // Plain text: the code is validated to two letters, but nothing
+                // fetched from the network goes into a rich-text sink.
                 Text {
+                  visible: !vpn.ipFetching && vpn.publicIp !== "" && text !== ""
+                  textFormat: Text.PlainText
+                  text: Shared.flagEmoji(vpn.publicCountry)
+                  font.pixelSize: Style.font.bodySmall
+                  anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                  textFormat: Text.PlainText
                   text: vpn.ipFetching
                     ? "Checking…"
                     : (vpn.publicIp !== "" ? vpn.publicIp : (vpn.ipFailed ? "unavailable" : "—"))

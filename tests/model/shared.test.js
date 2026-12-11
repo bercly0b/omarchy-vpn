@@ -100,3 +100,25 @@ test("mergeTargets marks nothing current for a tool that is down", () => {
   eq(Shared.mergeTargets([]), [])
   eq(Shared.mergeTargets(null), [])
 })
+
+test("parseIpInfo takes the address and the country from ipinfo's answer", () => {
+  // Real response from https://ipinfo.io/json, trimmed to the fields read.
+  eq(Shared.parseIpInfo('{"ip":"171.97.254.92","city":"Bangkok","country":"TH","org":"AS17552 True Online"}'),
+    { ip: "171.97.254.92", country: "TH" })
+  eq(Shared.parseIpInfo('{"ip":"2001:DB8::1","country":"se"}'), { ip: "2001:db8::1", country: "SE" })
+  // A bad country keeps the address; a bad address drops everything.
+  eq(Shared.parseIpInfo('{"ip":"1.2.3.4","country":"<img src=x>"}'), { ip: "1.2.3.4", country: "" })
+  eq(Shared.parseIpInfo('{"ip":"1.2.3.4"}'), { ip: "1.2.3.4", country: "" })
+  eq(Shared.parseIpInfo('{"ip":"<b>1.2.3.4</b>","country":"SE"}'), { ip: "", country: "" })
+  eq(Shared.parseIpInfo("<html>captive portal</html>"), { ip: "", country: "" })
+  eq(Shared.parseIpInfo(""), { ip: "", country: "" })
+  eq(Shared.parseIpInfo("null"), { ip: "", country: "" })
+})
+
+test("flagEmoji spells a country code in regional indicators", () => {
+  eq(Shared.flagEmoji("SE"), "\u{1F1F8}\u{1F1EA}")
+  eq(Shared.flagEmoji("vn"), "\u{1F1FB}\u{1F1F3}")
+  eq(Shared.flagEmoji(""), "")
+  eq(Shared.flagEmoji("SWE"), "")
+  eq(Shared.flagEmoji("1A"), "")
+})

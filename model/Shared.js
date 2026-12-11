@@ -186,3 +186,34 @@ function mergeTargets(entries) {
   }
   return rows
 }
+
+// ------------------------------------------------------------- exit country
+
+// ipinfo.io/json answers with the exit address and, among other fields, its
+// two-letter country. Both are checked before they are believed, for the same
+// reason parsePublicIp is strict: this is the line a user reads to decide where
+// their traffic comes out. A body that is not JSON, or an address that is not
+// an address, gives { ip: "", country: "" }; a missing or malformed country
+// keeps the address and drops only the flag.
+function parseIpInfo(raw) {
+  var empty = { ip: "", country: "" }
+  var text = String(raw || "")
+  // A real answer is a few hundred bytes; anything far larger is not one.
+  if (text === "" || text.length > 8192) return empty
+  var data
+  try { data = JSON.parse(text) } catch (e) { return empty }
+  if (!data || typeof data !== "object") return empty
+  var ip = parsePublicIp(typeof data.ip === "string" ? data.ip : "")
+  if (ip === "") return empty
+  var country = typeof data.country === "string" ? data.country.trim().toUpperCase() : ""
+  if (!/^[A-Z]{2}$/.test(country)) country = ""
+  return { ip: ip, country: country }
+}
+
+// "SE" → 🇸🇪: a flag emoji is the country code spelled in regional indicator
+// letters. Anything that is not two ASCII letters gives "".
+function flagEmoji(code) {
+  var c = String(code || "").toUpperCase()
+  if (!/^[A-Z]{2}$/.test(c)) return ""
+  return String.fromCodePoint(0x1F1E6 + c.charCodeAt(0) - 65, 0x1F1E6 + c.charCodeAt(1) - 65)
+}
