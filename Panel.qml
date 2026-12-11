@@ -48,14 +48,19 @@ Panel {
       hidden: hidden
     }
   })
-  readonly property var rows: providersOpen ? providerRows : (backend ? backend.targets : [])
+  // Every tool's targets in one list rather than one tool at a time behind a
+  // switcher: the detail line under each row already says what kind it is.
+  readonly property var rows: providersOpen ? providerRows : vpn.unifiedTargets
   // Tool settings, for the backends that have any. A backend without them
   // simply has no block here.
   readonly property var toggles: backend && backend.toggles ? backend.toggles : []
   readonly property bool settingsAvailable: !providersOpen && toggles.length > 0
   readonly property bool settingsVisible: settingsAvailable && settingsExpanded
-  readonly property bool switcherVisible: !providersOpen && vpn.availableBackends.length > 1
-  readonly property bool filterVisible: !providersOpen && backend !== null && backend.supportsFilter
+  // The chips are gone with the per-tool view; the plumbing that would draw
+  // them stays, switched off, so upstream merges stay small.
+  readonly property bool switcherVisible: false
+  readonly property var filterBackends: vpn.availableBackends.filter(function(entry) { return entry.supportsFilter })
+  readonly property bool filterVisible: !providersOpen && filterBackends.length > 0
   readonly property bool masterSwitchVisible: backend !== null
   readonly property bool headerHasCursor: cursorActive && focusSection === "header"
   readonly property bool gearHasCursor: headerHasCursor && headerIndex === 0
@@ -196,12 +201,23 @@ Panel {
   // tool would otherwise keep a filter nothing is showing, and the field would
   // sit there full of text the incoming list is not filtered by.
   function selectBackend(backendId) {
-    if (root.backend) root.backend.filter = ""
-    filterField.text = ""
+    clearFilter()
     vpn.selectBackend(backendId)
     rowIndex = 0
     toggleIndex = 0
     if (panelFlick) panelFlick.contentY = 0
+  }
+
+  // One field filters every tool that supports it, since they share one list.
+  function setFilter(text) {
+    for (var i = 0; i < vpn.backends.length; i++) {
+      if (vpn.backends[i].supportsFilter) vpn.backends[i].filter = text
+    }
+  }
+
+  function clearFilter() {
+    setFilter("")
+    filterField.text = ""
   }
 
   function setSwitcherCursor() {
@@ -280,8 +296,7 @@ Panel {
     providersOpen = !providersOpen
     rowIndex = 0
     toggleIndex = 0
-    if (backend) backend.filter = ""
-    filterField.text = ""
+    clearFilter()
     setHeaderCursor(0)
   }
 
@@ -326,10 +341,21 @@ Panel {
       toggleProvider(row)
       return
     }
-    if (!backend) return
-    // Through the controller, never straight to the backend: picking a tunnel
-    // means the others come down first.
-    vpn.connectVia(backend, row)
+    connectRow(row)
+  }
+
+  // A merged row is a copy tagged with its tool; the tool gets its own target
+  // back, through the controller, never straight to the backend: picking a
+  // tunnel means the others come down first.
+  function connectRow(row) {
+    var owner = vpn.backendById(row.backendId)
+    if (!owner) return
+    var targets = owner.targets || []
+    var target = row
+    for (var i = 0; i < targets.length; i++) {
+      if (targets[i].key === row.key) { target = targets[i]; break }
+    }
+    vpn.connectVia(owner, target)
   }
 
   function scrollCursorIntoView() {
@@ -372,8 +398,9 @@ Panel {
     // open the panel to connect, not to reconsider which tools exist.
     providersOpen = false
     focusSection = "rows"
-    if (backend) backend.filter = ""
-    filterField.text = ""
+    // Open on the tunnel that is up, not on whichever tool was last clicked.
+    vpn.selectedId = ""
+    clearFilter()
     if (panelFlick) panelFlick.contentY = 0
     // Opening the panel re-probes for tools installed since the shell started;
     // the background poll deliberately does not.
@@ -446,12 +473,12 @@ Panel {
       // that spells it the same way for every backend: the detail line does
       // not — Mullvad's carries a city count after the code.
       var byCode = "country:" + wanted.toUpperCase()
-      var targets = vpn.active.targets
+      var targets = vpn.unifiedTargets
       for (var i = 0; i < targets.length; i++) {
         var candidate = targets[i]
-        if (candidate.key === wanted || candidate.key === byCode
+        if (candidate.key === wanted || candidate.key === byCode || candidate.uid === wanted
             || candidate.detail === wanted || candidate.label === wanted) {
-          vpn.connectVia(vpn.active, candidate)
+          root.connectRow(candidate)
           return "ok"
         }
       }
@@ -671,8 +698,13 @@ Panel {
               anchors.verticalCenter: parent.verticalCenter
               anchors.leftMargin: Style.space(4)
               anchors.rightMargin: Style.space(4)
-              title: root.backend ? root.backend.label : "VPN"
-              meta: root.backend ? root.backend.summary : "Nothing detected"
+              // Tool names stay out of the panel: the hero says whether a tunnel
+              // is up, and the tool's own summary says which.
+              title: "VPN"
+              meta: {
+                if (!root.backend) return "Nothing detected"
+                return root.backend.connected || root.backend.busy ? root.backend.summary : "Not connected"
+              }
               foreground: root.foreground
               fontFamily: root.fontFamily
               iconOpacity: vpn.anyConnected ? 1.0 : 0.5
@@ -789,9 +821,9 @@ Panel {
             visible: root.filterVisible
             width: parent.width
             foreground: root.foreground
-            placeholderText: root.backend ? root.backend.filterPlaceholder : ""
+            placeholderText: root.filterBackends.length > 0 ? root.filterBackends[0].filterPlaceholder : ""
             onTextChanged: {
-              if (root.backend) root.backend.filter = text
+              root.setFilter(text)
               root.rowIndex = 0
               if (panelFlick) panelFlick.contentY = 0
             }
@@ -813,7 +845,7 @@ Panel {
             PanelSectionHeader {
               text: {
                 if (root.providersOpen) return "PROVIDERS"
-                return root.filterVisible && root.backend && root.backend.filter !== "" ? "MATCHING" : "CONNECT"
+                return root.filterVisible && filterField.text !== "" ? "MATCHING" : "CONNECT"
               }
               foreground: root.foreground
               fontFamily: root.fontFamily
@@ -869,10 +901,7 @@ Panel {
     // the reason and a row that does nothing at all explains nothing.
     readonly property bool rowMuted: (isProvider && row.hidden === true)
       || (row !== null && row.blocked === true)
-    readonly property bool isCurrent: !isProvider
-      && root.backend !== null
-      && row
-      && row.key === root.backend.currentKey
+    readonly property bool isCurrent: !isProvider && row !== null && row.current === true
 
     hasCursor: root.cursorActive && root.focusSection === "rows" && root.rowIndex === cursorIndex
     current: isCurrent

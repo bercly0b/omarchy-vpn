@@ -59,17 +59,19 @@ Item {
       if (available[i].backendId === selectedId) return available[i]
     }
 
+    // Whichever tool is actually carrying traffic wins over the preference:
+    // with every tool in one list, `active` is what the hero, the master switch
+    // and the status line describe, and they must describe the tunnel that is
+    // up rather than a preferred tool that is idle.
+    for (var k = 0; k < available.length; k++) {
+      if (available[k].connected) return available[k]
+    }
+
     var preferred = preferredId()
     if (preferred !== "") {
       for (var j = 0; j < available.length; j++) {
         if (available[j].backendId === preferred) return available[j]
       }
-    }
-
-    // Auto: whichever tool is actually carrying traffic wins, so the panel
-    // opens on the connection you are using rather than on a list order.
-    for (var k = 0; k < available.length; k++) {
-      if (available[k].connected) return available[k]
     }
     return available[0]
   }
@@ -92,6 +94,19 @@ Item {
     var backend = connectedBackend
     if (!backend) return "Not connected"
     return backend.label + " · " + backend.summary
+  }
+
+  // Every visible tool's targets in one list; see Shared.mergeTargets. The
+  // properties are read here rather than inside it so the binding tracks them.
+  readonly property var unifiedTargets: Shared.mergeTargets(availableBackends.map(function(backend) {
+    return { id: backend.backendId, targets: backend.targets, currentKey: backend.currentKey, connected: backend.connected }
+  }))
+
+  function backendById(backendId) {
+    for (var i = 0; i < availableBackends.length; i++) {
+      if (availableBackends[i].backendId === backendId) return availableBackends[i]
+    }
+    return null
   }
 
   readonly property var switcherOptions: availableBackends.map(function(backend) {
@@ -208,6 +223,10 @@ Item {
   // one up therefore takes every other backend down first, and the new
   // connection waits for them so the tools do not fight over the routes.
   function connectVia(backend, target) {
+    // The tool being connected becomes the one the panel describes, so its
+    // progress and its errors reach the status line while it is not yet the
+    // connected one. Reset to "" each time the panel opens.
+    root.selectedId = backend.backendId
     runExclusive(backend, function() { backend.connectTo(target) })
   }
 

@@ -73,3 +73,30 @@ test("parsePublicIp rejects anything that is not one", () => {
   eq(Shared.parsePublicIp(null), "")
   eq(Shared.parsePublicIp("1.2.3.4".padEnd(50, "0")), "")
 })
+
+test("mergeTargets concatenates tools in order and tags each row", () => {
+  const rows = Shared.mergeTargets([
+    { id: "networkmanager", connected: false, currentKey: "", targets: [
+      { key: "work", label: "work", detail: "OpenVPN profile", args: ["up", "work"] }
+    ] },
+    { id: "amneziawg", connected: true, currentKey: "ru", targets: [
+      { key: "ru", label: "ru", detail: "Connected" },
+      { key: "work", label: "work", detail: "AmneziaWG profile" }
+    ] }
+  ])
+  eq(rows.map(r => r.uid), ["networkmanager|work", "amneziawg|ru", "amneziawg|work"])
+  eq(rows.map(r => r.current), [false, true, false])
+  // The backend's own fields survive the copy, since connectTo may read them.
+  eq(rows[0].args, ["up", "work"])
+  eq(rows[0].backendId, "networkmanager")
+})
+
+test("mergeTargets marks nothing current for a tool that is down", () => {
+  // A stale currentKey on a disconnected tool must not tick its row.
+  const rows = Shared.mergeTargets([
+    { id: "amneziawg", connected: false, currentKey: "ru", targets: [{ key: "ru", label: "ru" }] }
+  ])
+  eq(rows[0].current, false)
+  eq(Shared.mergeTargets([]), [])
+  eq(Shared.mergeTargets(null), [])
+})

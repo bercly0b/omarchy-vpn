@@ -156,3 +156,33 @@ function toggleBackendId(ids, id) {
   if (!found) next.push(id)
   return next
 }
+
+// ------------------------------------------------------------ unified list
+
+// Every visible tool's targets as one list, in backend order, so the panel can
+// show "my VPNs" instead of one tool at a time behind a switcher. Each row is a
+// shallow copy of the backend's own target with three fields added:
+//   backendId  which tool owns it — the panel routes the click back through it
+//   uid        backendId + "|" + key; keys are only unique within one tool
+//              (two tools may both call a profile "work")
+//   current    this row is the tunnel that is up, judged by its own tool
+// The controller passes plain { id, targets, currentKey, connected } entries,
+// read in its own binding so the binding tracks them.
+function mergeTargets(entries) {
+  var rows = []
+  for (var i = 0; i < (entries || []).length; i++) {
+    var entry = entries[i]
+    var targets = entry.targets || []
+    var currentKey = entry.connected === true && entry.currentKey ? String(entry.currentKey) : ""
+    for (var j = 0; j < targets.length; j++) {
+      var target = targets[j]
+      var row = {}
+      for (var name in target) row[name] = target[name]
+      row.backendId = String(entry.id)
+      row.uid = row.backendId + "|" + String(target.key)
+      row.current = currentKey !== "" && String(target.key) === currentKey
+      rows.push(row)
+    }
+  }
+  return rows
+}
