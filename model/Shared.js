@@ -17,6 +17,12 @@ var GLYPH_SHIELD = String.fromCodePoint(0xF0498)
 // nor the bare padlock OpenVPN does, which is the point — the three sit next
 // to each other in the same list.
 var GLYPH_SHIELD_LOCK = String.fromCodePoint(0xF099D)
+// The bar and hero icon: a locked shield while a tunnel is up, an open outline
+// one while nothing is. md-vpn (GLYPH_VPN) reads as an abstract knot rather
+// than as protection, and one glyph for both states left only the dimming to
+// tell them apart.
+var GLYPH_VPN_ON = String.fromCodePoint(0xF099D)
+var GLYPH_VPN_OFF = String.fromCodePoint(0xF199B)
 var GLYPH_CHEVRON_DOWN = String.fromCodePoint(0xF0140)
 var GLYPH_CHEVRON_UP = String.fromCodePoint(0xF0143)
 var GLYPH_COG = String.fromCodePoint(0xF0493)

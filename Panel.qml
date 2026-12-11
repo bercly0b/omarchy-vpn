@@ -506,7 +506,7 @@ Panel {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: Shared.GLYPH_VPN
+    text: vpn.anyConnected ? Shared.GLYPH_VPN_ON : Shared.GLYPH_VPN_OFF
     dimmed: !vpn.anyConnected
     tooltipText: "VPN: " + vpn.barSummary
     onPressed: function(buttonCode) {
@@ -724,7 +724,9 @@ Panel {
               iconOpacity: vpn.anyConnected ? 1.0 : 0.5
               iconComponent: Component {
                 Text {
-                  text: root.backend ? root.backend.glyph : Shared.GLYPH_VPN
+                  // The widget's own icon rather than the tool's: the panel no
+                  // longer names tools, so its icon should not either.
+                  text: vpn.anyConnected ? Shared.GLYPH_VPN_ON : Shared.GLYPH_VPN_OFF
                   color: vpn.anyConnected ? root.foreground : root.dim
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.display
